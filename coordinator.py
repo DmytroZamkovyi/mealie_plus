@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_added_domain, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# A burst of ticks in the to-do list must become one sync, not one per tick: every sync
+# rewrites list items and makes the card redraw. The sync starts this many seconds after
+# the first change and picks up everything that changed meanwhile.
+REFRESH_COOLDOWN = 4.0
 
 
 class ListSource:
@@ -85,6 +91,7 @@ class SyncCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(minutes=int(opts.get(CONF_INTERVAL, DEFAULT_INTERVAL))),
+            request_refresh_debouncer=Debouncer(hass, _LOGGER, cooldown=REFRESH_COOLDOWN, immediate=False),
         )
         self.client = client
         self.external: dict[str, dict[str, TargetPlatform]] = {}
